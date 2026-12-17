@@ -267,6 +267,7 @@ export default function FlightMap2D({
       if (!activeHexes.has(hex)) {
         marker.remove();
         markersRef.current.delete(hex);
+        tooltipModeRef.current.delete(hex);
       }
     }
 
@@ -279,6 +280,8 @@ export default function FlightMap2D({
       const label = f.flightIata ? `${f.callsign} (${f.flightIata})` : f.callsign;
       const routeSuffix =
         f.origin && f.destination ? ` · ${f.origin.iata}→${f.destination.iata}` : '';
+      const tooltipText = `${label}${routeSuffix}`;
+      const isPermanent = hideLabels ? tappedHex === f.hex : showAll || isSelected;
 
       let marker = markersRef.current.get(f.hex);
       if (!marker) {
@@ -286,7 +289,10 @@ export default function FlightMap2D({
           icon,
           zIndexOffset: isSelected ? 900 : 100,
         }).addTo(map);
-        marker.on('click', () => onSelectRef.current(f.hex));
+        marker.on('click', (ev: L.LeafletMouseEvent) => {
+          L.DomEvent.stopPropagation(ev);
+          onSelectRef.current(f.hex);
+        });
         markersRef.current.set(f.hex, marker);
       } else {
         marker.setLatLng([pos.lat, pos.lon]);
@@ -294,12 +300,22 @@ export default function FlightMap2D({
         marker.setZIndexOffset(isSelected ? 900 : 100);
       }
 
-      marker.unbindTooltip();
-      marker.bindTooltip(`${label}${routeSuffix}`, {
-        permanent: showAll || isSelected,
-        direction: 'right',
-        offset: [10, 0],
-      });
+      const prevPermanent = tooltipModeRef.current.get(f.hex);
+      if (prevPermanent !== isPermanent) {
+        marker.closeTooltip();
+        marker.unbindTooltip();
+        marker.bindTooltip(tooltipText, {
+          permanent: isPermanent,
+          direction: 'right',
+          offset: [10, 0],
+        });
+        if (isPermanent) {
+          marker.openTooltip();
+        }
+        tooltipModeRef.current.set(f.hex, isPermanent);
+      } else {
+        marker.setTooltipContent(tooltipText);
+      }
 
       if (isSelected || showAll) {
         const strong = isSelected;

@@ -34,6 +34,11 @@ import {
   lookAnglesFromObserver,
   predictPass,
 } from './utils/flightMath';
+import {
+  fetchStaticAirportsFallback,
+  fetchStaticFlightsFallback,
+  fetchStaticRouteFallback,
+} from './utils/staticFallback';
 
 function getInitialLang(): LangCode {
   const param = new URLSearchParams(window.location.search).get('lang');
@@ -120,6 +125,8 @@ export default function App() {
   const helpDialogRef = useRef<HTMLDialogElement | null>(null);
   const routeLookedUpRef = useRef<Set<string>>(new Set());
   const clientHistoryRef = useRef<Map<string, TelemetrySample[]>>(new Map());
+  const flightsRef = useRef<LiveFlight[]>([]);
+  flightsRef.current = flights;
 
   const ui = useMemo(() => getUiText(lang, observer.name), [lang, observer.name]);
   const locale = localeForLang(lang);
@@ -163,17 +170,25 @@ export default function App() {
     return () => clearInterval(id);
   }, []);
 
-  // Fetch Galician airports live METAR wind & active runways
+  // Fetch Galician airports live METAR wind & active runways (with Open-Meteo fallback on static hosting)
   const fetchAirports = useCallback(async () => {
     try {
       const res = await fetch('/api/airports/galicia');
-      if (!res.ok) return;
-      const data = (await res.json()) as { airports?: AirportRunwayStatus[] };
-      if (Array.isArray(data.airports)) {
-        setGalicianAirports(data.airports);
+      if (res.ok) {
+        const data = (await res.json()) as { airports?: AirportRunwayStatus[] };
+        if (Array.isArray(data.airports)) {
+          setGalicianAirports(data.airports);
+          return;
+        }
       }
     } catch {
-      // ignore transient METAR error
+      // fall through to static CORS fallback
+    }
+    try {
+      const fallback = await fetchStaticAirportsFallback();
+      setGalicianAirports(fallback);
+    } catch {
+      // ignore transient weather errors
     }
   }, []);
 
@@ -183,42 +198,73 @@ export default function App() {
     return () => clearInterval(id);
   }, [fetchAirports]);
 
-  // Fetch live commercial flights from Express proxy
+  // Fetch live commercial flights from Express proxy (or OpenSky direct fallback on GitHub Pages)
   const fetchFlights = useCallback(
     async (targetCorridor: CorridorMode) => {
+      let data: { timestamp: number; source: string; flights: LiveFlight[] } | null = null;
       try {
         const res = await fetch(`/api/flights?corridor=${encodeURIComponent(targetCorridor)}`);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = (await res.json()) as {
-          timestamp: number;
-          source: string;
-          flights: LiveFlight[];
-        };
-
-        const mergedFlights = (data.flights || []).map((f) => {
-          const prevHist = clientHistoryRef.current.get(f.hex) || [];
-          const serverHist = Array.isArray(f.history) ? f.history : [];
-          const combined = new Map<number, TelemetrySample>();
-          for (const s of prevHist) combined.set(s.t, s);
-          for (const s of serverHist) combined.set(s.t, s);
-          const merged = Array.from(combined.values())
-            .sort((a, b) => a.t - b.t)
-            .slice(-140);
-          clientHistoryRef.current.set(f.hex, merged);
-          return { ...f, history: merged };
-        });
-
-        setFlights(mergedFlights);
-        setLastFetchMs(Date.now());
-        setDataSource(data.source || 'ADS-B');
-        setLoadError(false);
-        setLoading(false);
+        if (res.ok) {
+          data = (await res.json()) as {
+            timestamp: number;
+            source: string;
+            flights: LiveFlight[];
+          };
+        }
       } catch {
-        setLoading(false);
-        setLoadError((prev) => (flights.length === 0 ? true : prev));
+        // fall through to static fallback
       }
+
+      if (!data) {
+        try {
+          data = await fetchStaticFlightsFallback(targetCorridor);
+        } catch {
+          setLoading(false);
+          setLoadError((prev) => (flightsRef.current.length === 0 ? true : prev));
+          return;
+        }
+      }
+
+      const prevRouteMap = new Map<string, Pick<LiveFlight, 'airline' | 'flightIata' | 'origin' | 'destination'>>();
+      for (const prevF of flightsRef.current) {
+        if (prevF.origin || prevF.destination || prevF.airline) {
+          prevRouteMap.set(prevF.callsign, {
+            airline: prevF.airline,
+            flightIata: prevF.flightIata,
+            origin: prevF.origin,
+            destination: prevF.destination,
+          });
+        }
+      }
+
+      const mergedFlights = (data.flights || []).map((f) => {
+        const prevHist = clientHistoryRef.current.get(f.hex) || [];
+        const serverHist = Array.isArray(f.history) ? f.history : [];
+        const combined = new Map<number, TelemetrySample>();
+        for (const s of prevHist) combined.set(s.t, s);
+        for (const s of serverHist) combined.set(s.t, s);
+        const merged = Array.from(combined.values())
+          .sort((a, b) => a.t - b.t)
+          .slice(-140);
+        clientHistoryRef.current.set(f.hex, merged);
+        const prevRoute = prevRouteMap.get(f.callsign);
+        return {
+          ...f,
+          airline: f.airline ?? prevRoute?.airline ?? null,
+          flightIata: f.flightIata ?? prevRoute?.flightIata ?? null,
+          origin: f.origin ?? prevRoute?.origin ?? null,
+          destination: f.destination ?? prevRoute?.destination ?? null,
+          history: merged,
+        };
+      });
+
+      setFlights(mergedFlights);
+      setLastFetchMs(Date.now());
+      setDataSource(data.source || 'ADS-B');
+      setLoadError(false);
+      setLoading(false);
     },
-    [flights.length]
+    []
   );
 
   useEffect(() => {
@@ -330,27 +376,43 @@ export default function App() {
     if (f.origin || f.destination || routeLookedUpRef.current.has(f.callsign)) return;
     routeLookedUpRef.current.add(f.callsign);
 
-    fetch(`/api/route/${encodeURIComponent(f.callsign)}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((routeData) => {
-        if (!routeData || (!routeData.origin && !routeData.destination && !routeData.airline)) {
-          return;
+    (async () => {
+      let routeData: {
+        airline?: string | null;
+        flightIata?: string | null;
+        origin?: LiveFlight['origin'];
+        destination?: LiveFlight['destination'];
+      } | null = null;
+      try {
+        const r = await fetch(`/api/route/${encodeURIComponent(f.callsign)}`);
+        if (r.ok) routeData = await r.json();
+      } catch {
+        // fall through
+      }
+      if (!routeData) {
+        try {
+          routeData = await fetchStaticRouteFallback(f.callsign);
+        } catch {
+          // ignore
         }
-        setFlights((prev) =>
-          prev.map((item) =>
-            item.callsign === f.callsign
-              ? {
-                  ...item,
-                  airline: routeData.airline ?? item.airline,
-                  flightIata: routeData.flightIata ?? item.flightIata,
-                  origin: routeData.origin ?? item.origin,
-                  destination: routeData.destination ?? item.destination,
-                }
-              : item
-          )
-        );
-      })
-      .catch(() => {});
+      }
+      if (!routeData || (!routeData.origin && !routeData.destination && !routeData.airline)) {
+        return;
+      }
+      setFlights((prev) =>
+        prev.map((item) =>
+          item.callsign === f.callsign
+            ? {
+                ...item,
+                airline: routeData?.airline ?? item.airline,
+                flightIata: routeData?.flightIata ?? item.flightIata,
+                origin: routeData?.origin ?? item.origin,
+                destination: routeData?.destination ?? item.destination,
+              }
+            : item
+        )
+      );
+    })();
   }, [activePos]);
 
   const countdownTarget = useMemo(() => {
