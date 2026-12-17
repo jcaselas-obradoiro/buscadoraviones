@@ -170,19 +170,24 @@ export default function App() {
     return () => clearInterval(id);
   }, []);
 
+  const isStaticPages =
+    typeof window !== 'undefined' && window.location.hostname.endsWith('github.io');
+
   // Fetch Galician airports live METAR wind & active runways (with Open-Meteo fallback on static hosting)
   const fetchAirports = useCallback(async () => {
-    try {
-      const res = await fetch('/api/airports/galicia');
-      if (res.ok) {
-        const data = (await res.json()) as { airports?: AirportRunwayStatus[] };
-        if (Array.isArray(data.airports)) {
-          setGalicianAirports(data.airports);
-          return;
+    if (!isStaticPages) {
+      try {
+        const res = await fetch('/api/airports/galicia');
+        if (res.ok) {
+          const data = (await res.json()) as { airports?: AirportRunwayStatus[] };
+          if (Array.isArray(data.airports)) {
+            setGalicianAirports(data.airports);
+            return;
+          }
         }
+      } catch {
+        // fall through to static CORS fallback
       }
-    } catch {
-      // fall through to static CORS fallback
     }
     try {
       const fallback = await fetchStaticAirportsFallback();
@@ -190,7 +195,7 @@ export default function App() {
     } catch {
       // ignore transient weather errors
     }
-  }, []);
+  }, [isStaticPages]);
 
   useEffect(() => {
     fetchAirports();
@@ -202,17 +207,19 @@ export default function App() {
   const fetchFlights = useCallback(
     async (targetCorridor: CorridorMode) => {
       let data: { timestamp: number; source: string; flights: LiveFlight[] } | null = null;
-      try {
-        const res = await fetch(`/api/flights?corridor=${encodeURIComponent(targetCorridor)}`);
-        if (res.ok) {
-          data = (await res.json()) as {
-            timestamp: number;
-            source: string;
-            flights: LiveFlight[];
-          };
+      if (!isStaticPages) {
+        try {
+          const res = await fetch(`/api/flights?corridor=${encodeURIComponent(targetCorridor)}`);
+          if (res.ok) {
+            data = (await res.json()) as {
+              timestamp: number;
+              source: string;
+              flights: LiveFlight[];
+            };
+          }
+        } catch {
+          // fall through to static fallback
         }
-      } catch {
-        // fall through to static fallback
       }
 
       if (!data) {
@@ -264,7 +271,7 @@ export default function App() {
       setLoadError(false);
       setLoading(false);
     },
-    []
+    [isStaticPages]
   );
 
   useEffect(() => {
@@ -383,11 +390,13 @@ export default function App() {
         origin?: LiveFlight['origin'];
         destination?: LiveFlight['destination'];
       } | null = null;
-      try {
-        const r = await fetch(`/api/route/${encodeURIComponent(f.callsign)}`);
-        if (r.ok) routeData = await r.json();
-      } catch {
-        // fall through
+      if (!isStaticPages) {
+        try {
+          const r = await fetch(`/api/route/${encodeURIComponent(f.callsign)}`);
+          if (r.ok) routeData = await r.json();
+        } catch {
+          // fall through
+        }
       }
       if (!routeData) {
         try {
@@ -413,7 +422,7 @@ export default function App() {
         )
       );
     })();
-  }, [activePos]);
+  }, [activePos, isStaticPages]);
 
   const countdownTarget = useMemo(() => {
     if (!activePos) return null;
