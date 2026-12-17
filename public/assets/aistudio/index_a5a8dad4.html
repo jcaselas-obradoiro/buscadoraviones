@@ -1,0 +1,360 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Misión satélite</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{color-scheme:light dark;--f:#eef3f8;--t:#10233f;--p:#fff;--a:#0067b1;--b:#c4d3e3}
+:root[data-theme=dark]{color-scheme:dark;--f:#0d1a2d;--t:#e8f0fa;--p:#172a46;--a:#ffcf4d;--b:#2d476b}
+:root[data-theme=light]{color-scheme:light}
+[data-theme=dark] .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.9)}
+.leaflet-tooltip{color:#10233f}label{display:inline-block;margin-top:8px}
+body{margin:0;background:var(--f);color:var(--t);font:16px/1.5 system-ui,sans-serif}
+main{max-width:900px;margin:auto;padding:14px}h1{margin:0 0 8px;font-size:1.8rem}
+#mapa,#globo{height:52vh;border-radius:12px;z-index:0}
+#globo{overflow:hidden;background:#050b16}
+.marca{color:#fff;font-size:12px;text-shadow:0 0 3px #000;white-space:nowrap;cursor:pointer;pointer-events:auto}
+select,button{font:inherit;padding:8px 10px;margin:8px 6px 0 0;border:1px solid var(--b);border-radius:8px;background:var(--p);color:var(--t)}
+#cuenta{font-size:clamp(2.2rem,9vw,4rem);font-weight:800;color:var(--a);font-variant-numeric:tabular-nums}
+section{background:var(--p);border-radius:12px;padding:12px 16px;margin-top:12px}small{opacity:.8}img{max-width:100%;border-radius:8px;margin-top:8px}
+.proy main{max-width:none;padding:0}.proy main>:not(#mapa):not(#globo):not(#aviso):not(#barra){display:none}.proy #barra>:not(#proy){display:none}
+.proy #mapa,.proy #globo{height:100vh;border-radius:0}.proy #barra{position:fixed;top:8px;right:8px;z-index:1000}
+.proy #aviso{position:fixed;bottom:12px;left:12px;right:12px;z-index:1000;text-align:center;font-size:1.5rem}.proy #cuenta{font-size:min(14vw,9rem);line-height:1.1}
+#barra{display:flex;gap:6px;margin-top:8px}#barra button{flex:1;margin:0;white-space:nowrap;padding:8px 4px;font-size:clamp(.75rem,3.4vw,1rem)}
+button,select{min-height:44px;cursor:pointer}button{border:0;color:#fff;font-weight:600;background:#1565c0}
+#tema{background:#8a5a00}#reto{background:#c2410c}#proy{background:#6d3fc4}#vista{background:#00796b}#galicia{background:#2e7d32}
+#cuenta.ya{color:#d5001c}[data-theme=dark] #cuenta.ya{color:#ff5a5f}
+@media(max-width:600px){main{padding:8px}h1{font-size:1.4rem}#mapa,#globo{height:48vh}#sat,#zona{width:100%;margin-right:0}.leaflet-tooltip,.marca{font-size:10px}section{padding:10px 12px}#res{margin-top:6px}[data-r]{width:100%}}
+@media(min-width:601px) and (max-width:1100px){#mapa,#globo{height:58vh}}
+@media(orientation:landscape) and (max-height:500px){#mapa,#globo{height:75vh}}
+#ayuda{background:#b4236b;min-width:44px}#idioma{display:inline-flex;border:2px solid var(--b);border-radius:10px;overflow:hidden;vertical-align:middle}#idioma button{margin:0;border-radius:0;background:var(--p);color:var(--t);min-width:44px;min-height:40px}#idioma button[aria-pressed=true]{background:#1565c0;color:#fff}dialog{max-width:min(90vw,520px);border:0;border-radius:12px;background:var(--p);color:var(--t)}
+#luz{background:#33415c;min-width:44px;font-size:1.3rem}#luz[aria-pressed=false]{opacity:.45}
+</style></head><body><main>
+<h1 id="h1">Misión satélite</h1>
+<button id="tema"></button> <button id="ayuda">?</button> <span id="idioma" role="group" aria-label="Idioma"><button data-l="0">ES</button><button data-l="1">GL</button><button data-l="2">EN</button></span> <button id="luz" aria-pressed="true">🌓</button> <button id="reto" aria-pressed="false">Modo reto</button> <label><input type="checkbox" id="todos" checked> <span id="ltodos">Ver nombres y rutas de todos</span></label>
+<div id="mapa"></div>
+<div id="globo" hidden></div>
+<select id="sat" aria-label="Satélite"></select>
+<select id="zona" aria-label="Tipo de aviso"><option id="o1" value="coruna">Se asoma sobre A Coruña</option><option id="o2" value="galicia">Pasa justo encima de Galicia</option></select>
+<div id="barra"><button id="seguir">Seguir</button><button id="proy">Proyector</button><button id="vista">Globo 3D</button><button id="galicia">Galicia</button></div>
+<section id="aviso" aria-live="polite"><div id="titulo">Cargando satélites…</div><div id="cuenta">--:--:--</div><div id="detalle"></div><div id="mirar"></div></section>
+<section><b id="stit"></b><div id="solinfo"></div></section>
+<section id="retos" hidden><b id="rtit"></b><br>
+<button data-r="0">Está sobre África</button><button data-r="1">Vuela a más de 10 000 km de altura</button><button data-r="2">Va a más de 25 000 km/h</button><div id="res" aria-live="polite"></div></section>
+<section><b id="ptit">Pasos que podrían verse a simple vista desde A Coruña</b><div id="lista">Calculando…</div></section>
+<section><b id="datos"></b><div id="ficha"></div><figure id="foto" style="margin:0"></figure></section>
+
+<small id="fuente"></small>
+<dialog id="guia"><h2 id="gtit"></h2><ul id="gtxt"></ul><button id="cerrar"></button></dialog>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/satellite.js@6.0.0/dist/satellite.min.js"></script>
+<script>
+const $=id=>document.getElementById(id), S=satellite, RAD=Math.PI/180;
+const L0=(()=>{let v=new URLSearchParams(location.search).get('lang');try{v=v??localStorage.getItem('idioma');}catch(_){}return [1,2].includes(+v)?+v:0;})();
+const tr=(...x)=>x[L0], LOC=['es-ES','gl-ES','en-GB'][L0];
+const casa={latitude:43.3623*RAD,longitude:-8.4115*RAD,height:0.03};
+const mapa=L.map('mapa',{worldCopyJump:true}).setView([35,-8],innerWidth<600?1:2);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(mapa);
+L.circleMarker([43.3623,-8.4115],{radius:5,color:'#d22'}).addTo(mapa).bindTooltip('A Coruña');
+let sats=[],sel=0,paso=null,seguir=false;
+
+function estado(s,d){
+  const r=S.propagate(s.rec,d); if(!r||!r.position) return null;
+  const g=S.gstime(d), geo=S.eciToGeodetic(r.position,g), v=r.velocity;
+  return {eci:r.position,g,lat:S.degreesLat(geo.latitude),lon:S.degreesLong(geo.longitude),alt:geo.height,
+    vel:Math.hypot(v.x,v.y,v.z)*3600};
+}
+function dentro(e){
+  if($('zona').value==='galicia') return e.lat>=41.8&&e.lat<=43.8&&e.lon>=-9.3&&e.lon<=-6.7;
+  return S.ecfToLookAngles(casa,S.eciToEcf(e.eci,e.g)).elevation>=10*RAD;
+}
+// Cielo oscuro en A Coruña y satélite iluminado por el Sol
+function visible(e,d){
+  const n=d/86400000-10957.5, M=(357.53+0.9856*n)*RAD;
+  const l=(280.46+0.9856474*n+1.915*Math.sin(M)+0.02*Math.sin(2*M))*RAD, i=23.44*RAD;
+  const sol=[Math.cos(l),Math.cos(i)*Math.sin(l),Math.sin(i)*Math.sin(l)];
+  const h=e.g+casa.longitude, la=casa.latitude;
+  const oscuro=Math.cos(la)*Math.cos(h)*sol[0]+Math.cos(la)*Math.sin(h)*sol[1]+Math.sin(la)*sol[2]<Math.sin(-6*RAD);
+  const r=[e.eci.x,e.eci.y,e.eci.z], p=r[0]*sol[0]+r[1]*sol[1]+r[2]*sol[2];
+  const luz=p>0||Math.sqrt(r[0]**2+r[1]**2+r[2]**2-p*p)>6378;
+  return oscuro&&luz;
+}
+function buscar(s){
+  const ahora=Date.now(); let p=null;
+  for(let t=ahora;t<ahora+10*864e5;t+=20000){
+    const d=new Date(t), e=estado(s,d), ok=e&&dentro(e);
+    if(ok){ if(!p)p={ini:t,fin:t,ver:false}; p.fin=t; if(visible(e,d))p.ver=true; }
+    else if(p) break;
+  }
+  return p;
+}
+const FICHAS=tr(null,{
+25544:['Laboratorio con astronautas, construído entre varios países.','En órbita desde 1998 e habitada sen interrupción desde o ano 2000.','Dá unha volta á Terra nuns 90 minutos.'],
+48274:['Estación espacial da China, con astronautas a bordo.','O seu primeiro módulo lanzouse en 2021.','Adoita aloxar tres persoas.'],
+20580:['Telescopio que observa o universo.','Lanzado en 1990.','O seu espello principal mide 2,4 metros.'],
+43013:['Observa a Terra para predicir o tempo.','Lanzado en 2017.','Pasa preto dos dous polos.'],
+43689:['Satélite meteorolóxico europeo, de EUMETSAT.','Lanzado en 2018.','Pasa preto dos dous polos.'],
+gps:['Axuda a saber onde estamos no móbil ou no coche.','Voa a uns 20 200 km de altura.','Dá dúas voltas á Terra cada día, aproximadamente.']},{
+25544:['A laboratory with astronauts, built by several countries.','In orbit since 1998 and continuously inhabited since 2000.','It circles the Earth in about 90 minutes.'],
+48274:['China’s space station, with astronauts on board.','Its first module was launched in 2021.','It usually hosts three people.'],
+20580:['A telescope that observes the universe.','Launched in 1990.','Its main mirror is 2.4 metres wide.'],
+43013:['Watches the Earth to forecast the weather.','Launched in 2017.','It passes close to both poles.'],
+43689:['A European weather satellite run by EUMETSAT.','Launched in 2018.','It passes close to both poles.'],
+gps:['Helps us know where we are on a phone or in a car.','It flies about 20,200 km up.','It circles the Earth about twice a day.']});
+const ES={
+25544:['Laboratorio con astronautas, construido entre varios países.','En órbita desde 1998 y habitada sin interrupción desde el año 2000.','Da una vuelta a la Tierra en unos 90 minutos.'],
+48274:['Estación espacial de China, con astronautas a bordo.','Su primer módulo se lanzó en 2021.','Suele alojar a tres personas.'],
+20580:['Telescopio que observa el universo.','Lanzado en 1990.','Su espejo principal mide 2,4 metros.'],
+43013:['Observa la Tierra para predecir el tiempo.','Lanzado en 2017.','Pasa cerca de los dos polos.'],
+43689:['Satélite meteorológico europeo, de EUMETSAT.','Lanzado en 2018.','Pasa cerca de los dos polos.']};
+const GPS=['Ayuda a saber dónde estamos en el móvil o en el coche.','Vuela a unos 20 200 km de altura.','Da dos vueltas a la Tierra cada día, aproximadamente.'];
+function ficha(s){
+  $('ficha').replaceChildren(...((FICHAS||ES)[s.id]||(s.nombre.startsWith('GPS')?(FICHAS?FICHAS.gps:GPS):[])).map(x=>Object.assign(document.createElement('div'),{textContent:x})));
+}
+function tema(t){
+  document.documentElement.dataset.theme=t; $('tema').textContent=t==='dark'?tr("Modo claro","Modo claro","Light mode"):tr("Modo oscuro","Modo escuro","Dark mode");
+  try{localStorage.setItem('tema',t);}catch(_){}
+}
+let guardado; try{guardado=localStorage.getItem('tema');}catch(_){}
+tema(guardado||'dark');
+$('tema').onclick=()=>tema(document.documentElement.dataset.theme==='dark'?'light':'dark');
+$('todos').onchange=()=>elegir();
+document.documentElement.lang=tr("es","gl","en"); document.title=tr("Misión satélite","Misión satélite","Satellite mission");
+$('h1').textContent=tr("Misión satélite","Misión satélite","Satellite mission");
+$('ltodos').textContent=tr("Ver nombres y rutas de todos","Ver nomes e rutas de todos","Show all names and paths");
+$('reto').textContent=tr("Modo reto","Modo reto","Challenge mode");
+$('seguir').textContent=tr("Seguir","Seguir","Follow");
+$('proy').textContent=tr("Proyector","Proxector","Projector");
+$('vista').textContent=tr("Globo 3D","Globo 3D","3D globe");
+$('o1').textContent=tr("Se asoma sobre A Coruña","Asoma sobre A Coruña","Visible from A Coruña");
+$('o2').textContent=tr("Pasa justo encima de Galicia","Pasa xusto por riba de Galicia","Passes right over Galicia");
+$('titulo').textContent=tr("Cargando satélites…","Cargando satélites…","Loading satellites…");
+$('lista').textContent=tr("Calculando…","Calculando…","Calculating…");
+$('ptit').textContent=tr("Pasos que podrían verse a simple vista desde A Coruña","Pasos que poderían verse a simple vista desde A Coruña","Passes that may be visible from A Coruña");
+$('rtit').textContent=tr("Retos. Elige un satélite que cumpla cada uno y pulsa el botón.","Retos. Escolle un satélite que cumpra cada un e preme o botón.","Challenges. Choose a satellite that meets each one and press the button.");
+$('gtit').textContent=tr("¿Cómo se usa?","Como se usa?","How to use it");
+$('cerrar').textContent=tr("Cerrar","Pechar","Close");
+document.querySelectorAll("[data-r]").forEach((b,i)=>b.textContent=[tr("Está sobre África","Está sobre África","Is over Africa"),tr("Vuela a más de 10 000 km de altura","Voa a máis de 10 000 km de altura","Flies more than 10,000 km high"),tr("Va a más de 25 000 km/h","Vai a máis de 25 000 km/h","Goes faster than 25,000 km/h")][i]);
+$("gtxt").replaceChildren(...[tr("Elige un satélite en la lista o tócalo en el mapa.","Escolle un satélite na lista ou tócao no mapa.","Choose a satellite from the list or tap it on the map."),tr("La cuenta atrás indica cuánto falta para que pase. En rojo: 5 minutos o menos.","A conta atrás indica canto falta para que pase. En vermello: 5 minutos ou menos.","The countdown shows the time until it passes. Red means 5 minutes or less."),tr("Con “todos” marcado, sale el primero que vaya a pasar.","Con “todos” marcado, sae o primeiro que vaia pasar.","With “all” ticked, it shows whichever passes first."),tr("Para verlo: sal a un sitio despejado, mira hacia donde indica la página y busca un punto de luz que se mueve sin parpadear.","Para velo: sae a un sitio despexado, mira cara a onde indica a páxina e busca un punto de luz que se move sen pestanexar.","To see it: go somewhere with open sky, face the direction shown and look for a moving point of light that does not blink."),tr("Nunca mires al Sol.","Nunca mires ao Sol.","Never look at the Sun.")].map(x=>Object.assign(document.createElement("li"),{textContent:x})));
+$('ayuda').setAttribute('aria-label',$('gtit').textContent);
+$('ayuda').onclick=()=>$('guia').showModal(); $('cerrar').onclick=()=>$('guia').close();
+document.querySelectorAll('[data-l]').forEach(b=>{b.setAttribute('aria-pressed',+b.dataset.l===L0);
+  b.onclick=()=>{try{localStorage.setItem('idioma',b.dataset.l);}catch(_){}location.search='lang='+b.dataset.l;};});
+let verNoche=true; const capaNoche=L.layerGroup().addTo(mapa);
+// Línea que separa el día de la noche, a partir del punto que tiene el Sol encima
+function lineaNoche(d){
+  const n=d/86400000-10957.5, M=(357.53+0.9856*n)*RAD;
+  const l=(280.46+0.9856474*n+1.915*Math.sin(M)+0.02*Math.sin(2*M))*RAD, i=23.44*RAD;
+  const dec=Math.asin(Math.sin(i)*Math.sin(l)), lonSol=Math.atan2(Math.cos(i)*Math.sin(l),Math.cos(l))-S.gstime(d);
+  const pts=[]; for(let x=-540;x<=540;x+=4) pts.push([Math.atan(-Math.cos(x*RAD-lonSol)/Math.tan(dec))/RAD,x]);
+  return {pts,polo:dec>0?-90:90};
+}
+function noche(){
+  capaNoche.clearLayers(); if(!verNoche)return;
+  const {pts,polo}=lineaNoche(new Date());
+  L.polygon([...pts,[polo,540],[polo,-540]],{stroke:true,color:'#ff8c42',weight:2,fillColor:'#000',fillOpacity:.35,interactive:false}).addTo(capaNoche);
+}
+function sol(){
+  const hoy=new Date(), n=Date.UTC(hoy.getFullYear(),hoy.getMonth(),hoy.getDate(),12)/864e5-10957.5;
+  const J=n+8.4115/360, M=(357.5291+0.98560028*J)%360;
+  const C=1.9148*Math.sin(M*RAD)+0.02*Math.sin(2*M*RAD), lam=(M+C+282.9372)%360;
+  const t=J+0.0053*Math.sin(M*RAD)-0.0069*Math.sin(2*lam*RAD), d=Math.asin(Math.sin(lam*RAD)*Math.sin(23.4397*RAD)), la=casa.latitude;
+  const w=Math.acos((Math.sin(-0.833*RAD)-Math.sin(la)*Math.sin(d))/(Math.cos(la)*Math.cos(d)))/RAD;
+  const hora=j=>new Date((j+10957.5)*864e5).toLocaleTimeString(LOC,{timeZone:'Europe/Madrid',hour:'2-digit',minute:'2-digit'});
+  const min=Math.round(w/15*120);
+  $('solinfo').textContent=`🌅 ${tr('Salida','Saída','Sunrise')}: ${hora(t-w/360)} · 🌇 ${tr('Puesta','Posta','Sunset')}: ${hora(t+w/360)} · ${tr('Luz','Luz','Daylight')}: ${Math.floor(min/60)} h ${min%60} min`;
+}
+$('stit').textContent=tr('El Sol hoy en A Coruña','O Sol hoxe na Coruña','The Sun today in A Coruña');
+$('luz').title=tr('Día y noche','Día e noite','Day and night'); $('luz').setAttribute('aria-label',$('luz').title);
+$('luz').onclick=()=>{verNoche=!verNoche;$('luz').setAttribute('aria-pressed',verNoche);noche();rutasGlobo();};
+sol(); noche(); setInterval(()=>{sol();noche();rutasGlobo();},60000);
+const PUNTOS=tr('norte,noreste,este,sureste,sur,suroeste,oeste,noroeste','norte,nordés,leste,sueste,sur,suroeste,oeste,noroeste','north,northeast,east,southeast,south,southwest,west,northwest').split(',');
+function mira(s,t){
+  const e=estado(s,new Date(t)), v=S.ecfToLookAngles(casa,S.eciToEcf(e.eci,e.g));
+  return {rumbo:PUNTOS[Math.round(v.azimuth/RAD/45)%8],alto:Math.round(v.elevation/RAD)};
+}
+function donde(s,p){
+  let {ini,fin}=p;
+  for(let i=0;i<60&&mira(s,ini-20000).alto>=10;i++) ini-=20000;
+  for(let i=0;i<60&&mira(s,fin+20000).alto>=10;i++) fin+=20000;
+  p={ini,fin};
+  let max=-90; for(let t=p.ini;t<=p.fin;t+=20000) max=Math.max(max,mira(s,t).alto);
+  const a=mira(s,p.ini).rumbo,b=mira(s,p.fin).rumbo;
+  return tr(`aparece por el ${a}, sube hasta ${max}° y se va por el ${b}`,`aparece polo ${a}, sobe ata ${max}° e marcha polo ${b}`,`rises in the ${a}, climbs to ${max}° and sets in the ${b}`);
+}
+const fecha=t=>new Date(t).toLocaleString(LOC,{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+function listar(){
+  const l=[], ahora=Date.now();
+  sats.filter(s=>s.id===25544||s.id===48274).forEach(s=>{
+    let p=null;
+    for(let t=ahora;t<ahora+10*864e5;t+=20000){
+      const d=new Date(t), e=estado(s,d);
+      const ok=e&&S.ecfToLookAngles(casa,S.eciToEcf(e.eci,e.g)).elevation>=10*RAD&&visible(e,d);
+      if(ok){if(!p)p={s,ini:t};p.fin=t;} else if(p){l.push(p);p=null;}
+    }
+  });
+  l.sort((a,b)=>a.ini-b.ini);
+  $('lista').replaceChildren(...l.slice(0,6).map(p=>Object.assign(document.createElement('div'),{textContent:`${fecha(p.ini)}, ${p.s.nombre}: ${donde(p.s,p)}.`})));
+  if(!l.length)$('lista').textContent=tr("Ninguno en los próximos 10 días.","Ningún nos próximos 10 días.","None in the next 10 days.");
+}
+const WIKI={25544:'International Space Station',48274:'Tiangong space station',20580:'Hubble Space Telescope',43013:'NOAA-20',43689:'MetOp'};
+async function foto(s){
+  const caja=$('foto'); caja.replaceChildren();
+  const titulo=WIKI[s.id]||(s.nombre.startsWith('GPS')?'Global Positioning System':null); if(!titulo)return;
+  const api='https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&redirects=1&';
+  try{
+    const a=Object.values((await json(api+'prop=pageimages&piprop=name|thumbnail&pithumbsize=500&pilicense=free&titles='+encodeURIComponent(titulo))).query.pages)[0];
+    if(!a.thumbnail)return;
+    const b=Object.values((await json(api+'prop=imageinfo&iiprop=extmetadata|url&titles='+encodeURIComponent('File:'+a.pageimage))).query.pages)[0].imageinfo[0];
+    if(sats[sel]!==s)return;
+    const texto=k=>new DOMParser().parseFromString(b.extmetadata[k]?.value||'','text/html').body.textContent.trim();
+    caja.replaceChildren(
+      Object.assign(document.createElement('img'),{src:a.thumbnail.source,alt:s.nombre}),
+      Object.assign(document.createElement('a'),{href:b.descriptionurl,target:'_blank',textContent:`Foto: ${texto('Artist')||tr('ver autor','ver autor','see author')} (${texto('LicenseShortName')}), Wikimedia`,style:'display:block;font-size:.8rem;color:inherit'}));
+  }catch(_){}
+}
+function proyector(si){
+  document.body.classList.toggle('proy',si); $('proy').textContent=si?tr("Salir","Saír","Exit"):tr("Proyector","Proxector","Projector");
+  setTimeout(()=>{mapa.invalidateSize();medir();},200);
+}
+$('proy').onclick=()=>{
+  const si=!document.body.classList.contains('proy'); proyector(si);
+  if(si)document.documentElement.requestFullscreen?.().catch(()=>{});
+  else if(document.fullscreenElement)document.exitFullscreen();
+};
+document.onfullscreenchange=()=>{if(!document.fullscreenElement)proyector(false);};
+let quien=0;
+// Con todos marcados, el primero que llegue entre los de órbita baja
+function proximo(){
+  quien=sel;
+  if(!$('todos').checked) return buscar(sats[sel]);
+  let mejor=null;
+  sats.forEach((s,i)=>{const e=estado(s,new Date()); if(!e||e.alt>2000)return;
+    const p=buscar(s); if(p&&(!mejor||p.ini<mejor.ini)){mejor=p;quien=i;}});
+  return mejor;
+}
+let globo=null, puntos=[];
+const altura=km=>Math.sqrt(km/6371)*0.4; // alturas comprimidas para que quepan
+function medir(){ if(globo) globo.width($('globo').clientWidth).height($('globo').clientHeight); }
+function mover(){
+  if(!globo||$('globo').hidden)return;
+  const t=$('todos').checked, ahora=new Date();
+  sats.forEach((s,i)=>{const e=estado(s,ahora); if(!e)return;
+    const o=puntos[i]; o.lat=e.lat; o.lng=e.lon; o.alt=altura(e.alt);
+    o.el.textContent='● '+(t||i===sel?s.nombre:''); o.el.style.color=i===sel?'#ffcf4d':'#fff';});
+  globo.htmlElementsData([...puntos]);
+  if(seguir&&puntos[sel]) globo.pointOfView({lat:puntos[sel].lat,lng:puntos[sel].lng},500);
+}
+function rutasGlobo(){
+  if(!globo)return;
+  const linea=verNoche?[{pts:lineaNoche(new Date()).pts.filter(q=>q[1]>=-180&&q[1]<=180).map(q=>[q[0],q[1],.006]),noche:true}]:[];
+  globo.pathsData(sats.map((s,i)=>{
+    if(!$('todos').checked&&i!==sel)return null;
+    const pts=[];
+    for(let m=0;m<=95;m+=2){const e=estado(s,new Date(Date.now()+m*60000)); if(e)pts.push([e.lat,e.lon,altura(e.alt)]);}
+    return {pts,fuerte:i===sel};
+  }).filter(Boolean).concat(linea));
+}
+function crearGlobo(){
+  globo=new Globe($('globo'))
+    .globeImageUrl('https://cdn.jsdelivr.net/npm/three-globe@2.41.0/example/img/earth-blue-marble.jpg')
+    .backgroundColor('#050b16')
+    .htmlElement(o=>o.el).htmlAltitude('alt').htmlTransitionDuration(0)
+    .pathPoints('pts').pathPointAlt(p=>p[2]).pathColor(r=>r.noche?'#ff8c42':r.fuerte?'#ffcf4d':'#7fb4e6').pathTransitionDuration(0)
+    .pointsData([{lat:43.3623,lng:-8.4115}]).pointColor(()=>'#ff3b3b').pointRadius(.5).pointAltitude(.01);
+  puntos=sats.map((s,i)=>{const el=Object.assign(document.createElement('div'),{className:'marca',title:s.nombre});
+    el.onclick=()=>{$('sat').value=i;elegir();}; return {el,lat:0,lng:0,alt:0};});
+  globo.pointOfView({lat:35,lng:-8,altitude:2.5}); medir(); rutasGlobo();
+}
+$('vista').onclick=()=>{
+  const ver3d=$('globo').hidden;
+  if(ver3d&&typeof Globe==='undefined'){
+    $('vista').textContent=tr("Cargando globo…","Cargando o globo…","Loading globe…");
+    const sc=Object.assign(document.createElement('script'),{src:'https://cdn.jsdelivr.net/npm/globe.gl@2.46.2/dist/globe.gl.min.js'});
+    sc.onload=()=>$('vista').onclick(); sc.onerror=()=>{$('vista').textContent=tr("No se pudo cargar el globo","Non se puido cargar o globo","Could not load the globe");};
+    document.head.append(sc); return;
+  }
+  $('globo').hidden=!ver3d; $('mapa').hidden=ver3d; $('vista').textContent=ver3d?tr("Mapa plano","Mapa plano","Flat map"):tr("Globo 3D","Globo 3D","3D globe");
+  if(!ver3d){mapa.invalidateSize();return;}
+  try{ if(!globo)crearGlobo(); medir(); mover(); }
+  catch(_){globo=null;$('globo').hidden=true;$('mapa').hidden=false;$('vista').textContent=tr("Este equipo no puede mostrar 3D","Este equipo non pode amosar 3D","This device cannot show 3D");}
+};
+addEventListener('resize',medir);
+$('reto').onclick=()=>{
+  const ver=$('retos').hidden; $('retos').hidden=!ver;
+  $('reto').textContent=ver?tr("Salir del reto","Saír do reto","Exit challenge"):tr("Modo reto","Modo reto","Challenge mode"); $('reto').setAttribute('aria-pressed',ver);
+  if(ver)$('retos').scrollIntoView({behavior:'smooth',block:'nearest'});
+};
+$('galicia').onclick=()=>{
+  if(seguir)$('seguir').onclick();
+  if($('globo').hidden) mapa.setView([42.8,-8],6);
+  else globo&&globo.pointOfView({lat:42.8,lng:-8,altitude:1.6},800);
+};
+function elegir(){
+  sel=+$('sat').value; $('cuenta').textContent='…'; $('res').textContent='';
+  paso=proximo(); pintarRuta(); ficha(sats[sel]); foto(sats[sel]); rutasGlobo(); tic();
+}
+let ruta=L.layerGroup().addTo(mapa);
+function pintarRuta(){
+  ruta.clearLayers();
+  sats.forEach((s,i)=>{const t=$('todos').checked; s.m.unbindTooltip().bindTooltip(s.nombre,{permanent:t,direction:'right'}); if(t||i===sel) trazar(s,i===sel);});
+}
+function trazar(s,fuerte){
+  const estilo={weight:fuerte?3:1,opacity:fuerte?1:.6,dashArray:'5 6'}; let tramo=[], ant=null;
+  for(let m=0;m<=95;m++){
+    const e=estado(s,new Date(Date.now()+m*60000)); if(!e)continue;
+    if(ant!==null&&Math.abs(e.lon-ant)>180){L.polyline(tramo,estilo).addTo(ruta);tramo=[];}
+    tramo.push([e.lat,e.lon]); ant=e.lon;
+  }
+  L.polyline(tramo,estilo).addTo(ruta);
+}
+const reloj=ms=>{const s=Math.max(0,Math.floor(ms/1000)),d=Math.floor(s/86400);
+  return (d?d+' d ':'')+[s/3600%24,s/60%60,s%60].map(x=>String(Math.floor(x)).padStart(2,'0')).join(':');};
+function tic(){
+  const ahora=new Date();
+  sats.forEach((s,i)=>{const e=estado(s,ahora); if(!e)return; s.m.setLatLng([e.lat,e.lon]).setStyle({radius:i===sel?10:6,fillOpacity:i===sel?1:.6});});
+  const s=sats[sel], e=estado(s,ahora); if(!e)return;
+  if(seguir) mapa.panTo([e.lat,e.lon]);
+  mover();
+  $('datos').textContent=`${s.nombre}: ${Math.round(e.alt).toLocaleString(LOC)} ${tr('km de altura','km de altura','km high')}, ${Math.round(e.vel).toLocaleString(LOC)} km/h`;
+  if(paso&&ahora>paso.fin+20000) paso=proximo();
+  const q=sats[quien];
+  if(!paso){$('cuenta').classList.remove('ya');$('mirar').textContent='';$('titulo').textContent=tr("No pasa por ahí en los próximos 10 días","Non pasa por aí nos próximos 10 días","No pass there in the next 10 days");$('cuenta').textContent='--:--:--';$('detalle').textContent='';return;}
+  const ya=ahora>=paso.ini;
+  const m=mira(q,+ahora);
+  $('mirar').textContent=q.nombre+': '+(ya&&m.alto>0?tr(`mira al ${m.rumbo}, a ${m.alto}° sobre el horizonte.`,`mira cara ao ${m.rumbo}, a ${m.alto}° sobre o horizonte.`,`look ${m.rumbo}, ${m.alto}° above the horizon.`):tr('desde A Coruña, ','desde A Coruña, ','from A Coruña, ')+donde(q,paso)+'.');
+  $('titulo').textContent=ya?tr(`¡${q.nombre} está pasando ahora! Termina en`,`${q.nombre} está pasando agora! Remata en`,`${q.nombre} is passing now! Ends in`):tr(`Próximo paso: ${q.nombre}, dentro de`,`Próximo paso: ${q.nombre}, dentro de`,`Next pass: ${q.nombre}, in`);
+  $('cuenta').classList.toggle('ya',paso.ini-ahora<=3e5);
+  $('cuenta').textContent=reloj((ya?paso.fin:paso.ini)-ahora);
+  $('detalle').textContent=new Date(paso.ini).toLocaleString(LOC,{weekday:'long',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})+
+    (paso.ver?tr(". Podría verse a simple vista si no hay nubes.",". Podería verse a simple vista se non hai nubes.",". It may be visible to the naked eye if there are no clouds."):tr(". No se verá a simple vista.",". Non se verá a simple vista.",". It will not be visible to the naked eye."));
+}
+async function json(url){const r=await fetch(url);if(!r.ok)throw Error(r.status);return r.json();}
+async function cargar(){
+  try{return await json('datos.json');}catch(_){}
+  let c=null; try{c=JSON.parse(localStorage.getItem('sats'));}catch(_){}
+  if(c&&Date.now()-c.t<72e5) return c.d;
+  const base='https://celestrak.org/NORAD/elements/gp.php?FORMAT=json&';
+  try{
+    const l=await Promise.all([25544,48274,20580,43013,43689].map(n=>json(base+'CATNR='+n)));
+    const d=l.flat().concat((await json(base+'GROUP=gps-ops')).slice(0,4));
+    try{localStorage.setItem('sats',JSON.stringify({t:Date.now(),d}));}catch(_){}
+    return d;
+  }catch(e){if(c)return c.d;throw e;}
+}
+const MET=tr('(meteorológico)','(meteorolóxico)','(weather)');
+cargar().then(d=>{
+  const nombres={25544:tr("Estación Espacial Internacional","Estación Espacial Internacional","International Space Station"),48274:tr("Estación china Tiangong","Estación chinesa Tiangong","Chinese Tiangong station"),20580:tr("Telescopio Hubble","Telescopio Hubble","Hubble Telescope"),43013:'NOAA 20 '+MET,43689:'Metop-C '+MET};
+  sats=d.map(o=>{const nombre=nombres[o.NORAD_CAT_ID]||o.OBJECT_NAME;
+    const m=L.circleMarker([0,0],{radius:6}).addTo(mapa).bindTooltip(nombre);
+    return {nombre,id:o.NORAD_CAT_ID,rec:S.json2satrec(o),m};});
+  sats.forEach((s,i)=>{$('sat').add(new Option(s.nombre,i));s.m.on('click',()=>{$('sat').value=i;elegir();});});
+  $('fuente').textContent=tr('Datos de CelesTrak del ','Datos de CelesTrak do ','CelesTrak data from ')+new Date(d[0].EPOCH+'Z').toLocaleDateString(LOC)+tr('. Las horas son aproximadas.','. As horas son aproximadas.','. Times are approximate.');
+  $('sat').onchange=$('zona').onchange=elegir; elegir(); setTimeout(listar,100); setInterval(tic,1000); setInterval(listar,6e5);
+}).catch(()=>{$('titulo').textContent=tr("No se pudieron cargar los datos. Revisa la conexión y vuelve a intentarlo más tarde.","Non se puideron cargar os datos. Revisa a conexión e téntao máis tarde.","Could not load the data. Check the connection and try again later.");});
+$('seguir').onclick=()=>{seguir=!seguir;$('seguir').textContent=seguir?tr("No seguir","Non seguir","Unfollow"):tr("Seguir","Seguir","Follow");if(seguir)mapa.setZoom(4);};
+document.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{
+  if(!sats.length)return; const e=estado(sats[sel],new Date());
+  const ok=[e.lat>-35&&e.lat<35&&e.lon>-17&&e.lon<50, e.alt>10000, e.vel>25000][b.dataset.r];
+  $('res').textContent=ok?tr("¡Reto conseguido!","Reto conseguido!","Challenge complete!"):tr("Este no lo cumple ahora. Prueba con otro.","Este non o cumpre agora. Proba con outro.","This one does not meet it now. Try another.");
+});
+</script></body></html>

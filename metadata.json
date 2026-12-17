@@ -1,0 +1,6 @@
+{
+  "name": "Misión vuelo",
+  "description": "Seguimiento educativo en tiempo real de vuelos comerciales sobre Galicia, A Coruña y rutas internacionales en mapa 2D y globo 3D.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

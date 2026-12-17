@@ -1,0 +1,80 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  color-scheme: light;
+  --bg-canvas: #eef3f8;
+  --bg-panel: #ffffff;
+  --text-main: #10233f;
+  --text-muted: #4b6280;
+  --accent-main: #0067b1;
+  --border-hairline: #c4d3e3;
+}
+
+:root[data-theme="dark"],
+:root.dark {
+  color-scheme: dark;
+  --bg-canvas: #0d1a2d;
+  --bg-panel: #172a46;
+  --text-main: #e8f0fa;
+  --text-muted: #9eb4cf;
+  --accent-main: #ffcf4d;
+  --border-hairline: #2d476b;
+}
+
+body {
+  margin: 0;
+  background-color: var(--bg-canvas);
+  color: var(--text-main);
+  font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-mono-tabular {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Dark mode Leaflet tile inversion matching the original Misión satélite design */
+html.dark .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.95);
+}
+
+.leaflet-tooltip {
+  color: #10233f;
+  font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+  font-weight: 600;
+  font-size: 11px;
+  border-radius: 6px;
+  border: 1px solid #c4d3e3;
+  box-shadow: 0 2px 6px rgba(16, 35, 63, 0.14);
+}
+
+.plane-marker-wrapper {
+  background: transparent;
+  border: 0;
+}
+
+.globe-label {
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+  text-shadow: 0 1px 4px #000000, 0 0 2px #000000;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+  user-select: none;
+}
+
+/* Projector fullscreen mode */
+.proy-mode main {
+  max-width: none;
+  padding: 0;
+}
+
+dialog::backdrop {
+  background: rgba(5, 11, 22, 0.65);
+  backdrop-filter: blur(2px);
+}
